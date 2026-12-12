@@ -149,6 +149,26 @@ class ContainerTests_CustomScope: XCTestCase {
         XCTAssertFalse(childInstance === newChildInstance)
         XCTAssertFalse(parentInstance === newParentInstance)
     }
+    func testResetObjectScopeWithServiceTypeResetsParentWhenNotRegisteredInChild() {
+        let parentContainer = Container()
+        let childContainer = Container(parent: parentContainer)
+
+        let scope = ObjectScope.container
+
+        // Registered only in the parent container.
+        parentContainer.register(Foo.self) { _ in Foo() }.inObjectScope(scope)
+
+        let parentInstance = parentContainer.resolve(Foo.self)
+
+        // Resetting from the child must propagate to the parent even though the
+        // child has no matching registration of its own, matching the behavior
+        // of resetObjectScope(_:) without a service type.
+        childContainer.resetObjectScope(scope, serviceType: Foo.self)
+
+        let newParentInstance = parentContainer.resolve(Foo.self)
+
+        XCTAssertFalse(parentInstance === newParentInstance)
+    }
 }
 private class Foo {}
 private class Bar {}

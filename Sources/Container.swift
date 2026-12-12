@@ -120,8 +120,6 @@ public final class Container {
                 .filter { $0.serviceType == serviceType }
                 .compactMap { services[$0] }
 
-            if matchingServices.isEmpty { return }
-
             matchingServices
                 .filter { $0.objectScope === objectScope }
                 .forEach { $0.storage.instance = nil }
