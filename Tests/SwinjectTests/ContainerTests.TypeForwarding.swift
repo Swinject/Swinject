@@ -69,6 +69,78 @@ class ContainerTests_TypeForwarding: XCTestCase {
         XCTAssertNil(cat)
     }
 
+    func testIncompatibleForwardDoesNotOverwritePersistedInstanceOrSkipInitCompleted() {
+        var factoryCalls = 0
+        var initializedDogs = [Dog]()
+
+        container.register(Dog.self) { _ in
+            factoryCalls += 1
+            return Dog()
+        }
+        .inObjectScope(.container)
+        .initCompleted { _, dog in
+            initializedDogs.append(dog)
+        }
+        .implements(Cat.self)
+
+        let firstDog = container.resolve(Dog.self)
+        let cat = container.resolve(Cat.self)
+        let secondDog = container.resolve(Dog.self)
+
+        XCTAssertNotNil(firstDog)
+        XCTAssertNil(cat)
+        XCTAssertTrue(firstDog === secondDog)
+        XCTAssertEqual(factoryCalls, 1)
+        XCTAssertEqual(initializedDogs.count, 1)
+        XCTAssertTrue(initializedDogs.first === secondDog)
+    }
+
+    func testIncompatibleForwardBeforePrimaryResolveDoesNotPersistUninitializedInstance() {
+        var initializedDogs = [Dog]()
+
+        container.register(Dog.self) { _ in Dog() }
+            .inObjectScope(.container)
+            .initCompleted { _, dog in
+                initializedDogs.append(dog)
+            }
+            .implements(Cat.self)
+
+        let cat = container.resolve(Cat.self)
+        let dog = container.resolve(Dog.self)
+
+        XCTAssertNil(cat)
+        XCTAssertNotNil(dog)
+        XCTAssertEqual(initializedDogs.count, 1)
+        XCTAssertTrue(initializedDogs.first === dog)
+    }
+
+    func testIncompatibleForwardDoesNotOverwritePersistedInstanceInGraphScope() {
+        var factoryCalls = 0
+        var initializedDogs = [Dog]()
+
+        container.register(Dog.self) { _ in
+            factoryCalls += 1
+            return Dog()
+        }
+        .inObjectScope(.graph)
+        .initCompleted { _, dog in
+            initializedDogs.append(dog)
+        }
+        .implements(Cat.self)
+
+        container.withObjectGraph(GraphIdentifier()) { resolver in
+            let firstDog = resolver.resolve(Dog.self)
+            let cat = resolver.resolve(Cat.self)
+            let secondDog = resolver.resolve(Dog.self)
+
+            XCTAssertNotNil(firstDog)
+            XCTAssertNil(cat)
+            XCTAssertTrue(firstDog === secondDog)
+            XCTAssertEqual(factoryCalls, 1)
+            XCTAssertEqual(initializedDogs.count, 1)
+        }
+    }
+
     func testContainerResolvesForwardedTypeEvenIfOnlyImplementationTypeConformsToIt() {
         let service = container.register(Animal.self) { _ in Dog() }
         container.forward(Dog.self, to: service)

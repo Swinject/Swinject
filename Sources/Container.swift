@@ -416,34 +416,26 @@ extension Container: Resolver {
             fatalError("If accessing container from multiple threads, make sure to use a synchronized resolver.")
         }
 
-        if let persistedInstance = self.persistedInstance(Service.self, from: entry, in: currentObjectGraph) {
-            return persistedInstance
+        if let persistedInstance = entry.storage.instance(inGraph: currentObjectGraph) {
+            return persistedInstance as? Service
         }
 
         let resolvedInstance = invoker(entry.factory as! Factory)
-        if let persistedInstance = self.persistedInstance(Service.self, from: entry, in: currentObjectGraph) {
+        if let persistedInstance = entry.storage.instance(inGraph: currentObjectGraph) {
             // An instance for the key might be added by the factory invocation.
-            return persistedInstance
+            return persistedInstance as? Service
+        }
+        guard let typedInstance = resolvedInstance as? Service else {
+            return nil
         }
         entry.storage.setInstance(resolvedInstance as Any, inGraph: currentObjectGraph)
         graphInstancesInFlight.append(entry)
 
-        if let completed = entry.initCompleted as? (Resolver, Any) -> Void,
-           let resolvedInstance = resolvedInstance as? Service {
-            completed(self, resolvedInstance)
+        if let completed = entry.initCompleted as? (Resolver, Any) -> Void {
+            completed(self, typedInstance)
         }
 
-        return resolvedInstance as? Service
-    }
-
-    private func persistedInstance<Service>(
-        _: Service.Type, from entry: ServiceEntryProtocol, in graph: GraphIdentifier
-    ) -> Service? {
-        if let instance = entry.storage.instance(inGraph: graph), let service = instance as? Service {
-            return service
-        } else {
-            return nil
-        }
+        return typedInstance
     }
 
     @inline(__always)
